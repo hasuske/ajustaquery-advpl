@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SQL to ADVPL Converter</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #1a1a2e;
+            color: #e0e0e0;
+            min-height: 100vh;
+        }
+
+        header {
+            background: linear-gradient(135deg, #0f3460, #16213e);
+            padding: 20px 40px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 3px solid #e94560;
+        }
+
+        header .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        header .logo h1 {
+            font-size: 1.5rem;
+            color: #fff;
+            font-weight: 700;
+        }
+
+        header .logo h1 span {
+            color: #e94560;
+        }
+
+        header .logo .subtitle {
+            font-size: 0.8rem;
+            color: #a0a0b0;
+            font-weight: 400;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 30px 20px;
+        }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 280px 1fr;
+            gap: 20px;
+            align-items: start;
+        }
+
+        .panel {
+            background: #16213e;
+            border-radius: 10px;
+            border: 1px solid #0f3460;
+            overflow: hidden;
+        }
+
+        .panel-header {
+            background: #0f3460;
+            padding: 14px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .panel-header h2 {
+            font-size: 1rem;
+            font-weight: 600;
+            color: #fff;
+        }
+
+        .panel-body {
+            padding: 16px;
+        }
+
+        textarea {
+            width: 100%;
+            min-height: 450px;
+            background: #0d1b2a;
+            border: 1px solid #1a3a5c;
+            border-radius: 6px;
+            color: #c8d6e5;
+            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 13px;
+            padding: 14px;
+            resize: vertical;
+            line-height: 1.6;
+            tab-size: 4;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: #e94560;
+            box-shadow: 0 0 0 2px rgba(233, 69, 96, 0.2);
+        }
+
+        textarea::placeholder {
+            color: #4a5568;
+        }
+
+        .controls-panel .panel-body {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .control-group label {
+            font-size: 0.8rem;
+            color: #a0a0b0;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        select, input[type="text"] {
+            width: 100%;
+            padding: 10px 12px;
+            background: #0d1b2a;
+            border: 1px solid #1a3a5c;
+            border-radius: 6px;
+            color: #c8d6e5;
+            font-size: 0.9rem;
+            font-family: 'Consolas', 'Courier New', monospace;
+        }
+
+        select:focus, input[type="text"]:focus {
+            outline: none;
+            border-color: #e94560;
+            box-shadow: 0 0 0 2px rgba(233, 69, 96, 0.2);
+        }
+
+        select option {
+            background: #0d1b2a;
+            color: #c8d6e5;
+        }
+
+        .btn {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 6px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .btn-convert {
+            background: linear-gradient(135deg, #e94560, #c73659);
+            color: #fff;
+            font-size: 1.05rem;
+            padding: 14px 20px;
+        }
+
+        .btn-convert:hover {
+            background: linear-gradient(135deg, #ff6b81, #e94560);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 15px rgba(233, 69, 96, 0.4);
+        }
+
+        .btn-secondary {
+            background: #0f3460;
+            color: #c8d6e5;
+        }
+
+        .btn-secondary:hover {
+            background: #1a4a7a;
+        }
+
+        .btn-copy {
+            background: transparent;
+            border: 1px solid #1a3a5c;
+            color: #a0a0b0;
+            padding: 6px 12px;
+            font-size: 0.8rem;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-copy:hover {
+            border-color: #e94560;
+            color: #e94560;
+        }
+
+        .btn-copy.copied {
+            border-color: #2ecc71;
+            color: #2ecc71;
+        }
+
+        .divider {
+            height: 1px;
+            background: #1a3a5c;
+        }
+
+        .format-info {
+            background: #0d1b2a;
+            border-radius: 6px;
+            padding: 12px;
+            font-size: 0.78rem;
+            color: #6b7b8d;
+            line-height: 1.5;
+            border-left: 3px solid #e94560;
+        }
+
+        .format-info strong {
+            color: #a0a0b0;
+        }
+
+        .arrow-icon {
+            font-size: 1.8rem;
+            color: #e94560;
+            text-align: center;
+            padding: 10px 0;
+        }
+
+        #varLabel {
+            transition: all 0.2s;
+        }
+
+        .output-wrapper {
+            position: relative;
+        }
+
+        .output-wrapper textarea {
+            background: #0a1628;
+        }
+
+        .notification {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            background: #2ecc71;
+            color: #fff;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 0.9rem;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.3s ease;
+            z-index: 1000;
+            pointer-events: none;
+        }
+
+        .notification.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .notification.error {
+            background: #e74c3c;
+        }
+
+        footer {
+            text-align: center;
+            padding: 20px;
+            color: #4a5568;
+            font-size: 0.8rem;
+            margin-top: 20px;
+        }
+
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .checkbox-group input[type="checkbox"] {
+            accent-color: #e94560;
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+        }
+
+        .checkbox-group label {
+            text-transform: none;
+            letter-spacing: 0;
+            cursor: pointer;
+            font-size: 0.85rem;
+        }
+
+        @media (max-width: 1024px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .controls-panel {
+                order: -1;
+            }
+
+            textarea {
+                min-height: 300px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="logo">
+            <div>
+                <h1>SQL <span>&#8594;</span> ADVPL <span>Converter</span></h1>
+                <div class="subtitle">Converta queries SQL para cQuery e BeginSQL do Protheus</div>
+            </div>
+        </div>
+    </header>
+
+    <div class="container">
+        <div class="main-grid">
+            <!-- Input Panel -->
+            <div class="panel">
+                <div class="panel-header">
+                    <h2>SQL Query</h2>
+                    <button class="btn-copy" onclick="clearInput()" title="Limpar">Limpar</button>
+                </div>
+                <div class="panel-body">
+                    <textarea id="sqlInput" placeholder="Cole sua query SQL aqui...&#10;&#10;Exemplo:&#10;SELECT f3_filial, f3_entrada, f3_nfiscal FROM SF3010 (NOLOCK) WHERE f3_filial = '01' AND d_e_l_e_t_ = ' ' ORDER BY f3_filial" spellcheck="false"></textarea>
+                </div>
+            </div>
+
+            <!-- Controls Panel -->
+            <div class="panel controls-panel">
+                <div class="panel-header">
+                    <h2>Opcoes</h2>
+                </div>
+                <div class="panel-body">
+                    <div class="control-group">
+                        <label>Formato ADVPL</label>
+                        <select id="formatType" onchange="updateVarLabel()">
+                            <option value="cquery">cQuery</option>
+                            <option value="beginsql">BeginSQL</option>
+                        </select>
+                    </div>
+
+                    <div class="control-group">
+                        <label id="varLabel">Nome da Variavel</label>
+                        <input type="text" id="varName" value="cQuery" placeholder="cQuery" />
+                    </div>
+
+                    <div class="control-group">
+                        <div class="checkbox-group">
+                            <input type="checkbox" id="chkIndent" checked />
+                            <label for="chkIndent">Identar query</label>
+                        </div>
+                    </div>
+
+                    <div class="divider"></div>
+
+                    <div class="arrow-icon">&#8595;</div>
+
+                    <button class="btn btn-convert" onclick="convert()">
+                        Converter
+                    </button>
+
+                    <button class="btn btn-secondary" onclick="loadExample()">
+                        Carregar Exemplo
+                    </button>
+
+                    <div class="divider"></div>
+
+                    <div class="format-info" id="formatInfo">
+                        <strong>cQuery:</strong> Concatena a query em uma variavel de texto usando operador <code>+=</code>. Ideal para queries dinamicas com variaveis AdvPL.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Output Panel -->
+            <div class="panel">
+                <div class="panel-header">
+                    <h2>Resultado ADVPL</h2>
+                    <button class="btn-copy" id="btnCopy" onclick="copyOutput()">Copiar</button>
+                </div>
+                <div class="panel-body">
+                    <div class="output-wrapper">
+                        <textarea id="advplOutput" readonly placeholder="O resultado da conversao aparecera aqui..." spellcheck="false"></textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="notification" id="notification"></div>
+
+    <footer>
+        SQL to ADVPL Converter - Ferramenta para desenvolvedores Protheus/TOTVS
+    </footer>
+
+    <script>
+        function updateVarLabel() {
+            const format = document.getElementById('formatType').value;
+            const varLabel = document.getElementById('varLabel');
+            const varInput = document.getElementById('varName');
+            const info = document.getElementById('formatInfo');
+
+            if (format === 'cquery') {
+                varLabel.textContent = 'Nome da Variavel';
+                varInput.value = 'cQuery';
+                varInput.placeholder = 'cQuery';
+                info.innerHTML = '<strong>cQuery:</strong> Concatena a query em uma variavel de texto usando operador <code>+=</code>. Ideal para queries dinamicas com variaveis AdvPL.';
+            } else {
+                varLabel.textContent = 'Nome do Alias';
+                varInput.value = 'cAlias';
+                varInput.placeholder = 'cAlias';
+                info.innerHTML = '<strong>BeginSQL:</strong> Bloco nativo do AdvPL com suporte a macros como <code>%table:</code> e <code>%exp:</code>. Ideal para queries estaticas.';
+            }
+        }
+
+        function formatSQL(sql) {
+            // Remove extra whitespace and normalize
+            sql = sql.replace(/\r\n/g, '\n');
+            sql = sql.replace(/\t/g, '    ');
+
+            // If already formatted (has newlines with keywords), return trimmed
+            const lines = sql.split('\n').filter(l => l.trim() !== '');
+            if (lines.length > 3) {
+                // Already somewhat formatted, just clean up
+                return lines.map(l => l.trimEnd()).join('\n');
+            }
+
+            // Collapse all whitespace to single spaces for reformatting
+            let flat = sql.replace(/\s+/g, ' ').trim();
+
+            // Split commas only at top-level (not inside parentheses)
+            function splitTopLevelCommas(str) {
+                const parts = [];
+                let depth = 0;
+                let current = '';
+                for (let i = 0; i < str.length; i++) {
+                    const ch = str[i];
+                    if (ch === '(') depth++;
+                    else if (ch === ')') depth--;
+                    if (ch === ',' && depth === 0) {
+                        parts.push(current);
+                        current = '';
+                    } else {
+                        current += ch;
+                    }
+                }
+                if (current) parts.push(current);
+                return parts;
+            }
+
+            // Main SQL keywords that should start on a new line
+            const majorKeywords = [
+                'SELECT', 'FROM', 'WHERE', 'ORDER BY', 'GROUP BY',
+                'HAVING', 'INNER JOIN', 'LEFT JOIN', 'RIGHT JOIN',
+                'FULL JOIN', 'CROSS JOIN', 'JOIN', 'ON', 'UNION ALL', 'UNION',
+                'INSERT INTO', 'VALUES', 'UPDATE', 'SET', 'DELETE FROM',
+                'INTO'
+            ];
+
+            let formatted = flat;
+
+            // Add newlines before major keywords (case insensitive)
+            for (const kw of majorKeywords) {
+                const escaped = kw.replace(/\s+/g, '\\s+');
+                const regex = new RegExp('\\s+(' + escaped + ')\\s+', 'gi');
+                formatted = formatted.replace(regex, '\n$1 ');
+            }
+
+            // Handle AND/OR in WHERE clause - add newline + indent
+            formatted = formatted.replace(/\s+(AND)\s+/gi, '\n\tAND ');
+            formatted = formatted.replace(/\s+(OR)\s+/gi, '\n\tOR ');
+
+            // Handle commas in SELECT - split only top-level commas
+            formatted = formatted.replace(/(SELECT\s+)([\s\S]*?)(\nFROM)/gi, function(match, sel, cols, from) {
+                const parts = splitTopLevelCommas(cols);
+                const formattedCols = parts.map((p, i) => i === 0 ? p.trim() : '\t,' + p.trim()).join('\n');
+                return sel + formattedCols + from;
+            });
+
+            // Handle commas in ORDER BY
+            formatted = formatted.replace(/(ORDER BY\s+)([\s\S]*?)$/gi, function(match, ob, cols) {
+                const parts = splitTopLevelCommas(cols);
+                const formattedCols = parts.map((p, i) => i === 0 ? p.trim() : '\t,' + p.trim()).join('\n');
+                return ob + formattedCols;
+            });
+
+            // Handle commas in GROUP BY
+            formatted = formatted.replace(/(GROUP BY\s+)([\s\S]*?)(\n|$)/gi, function(match, gb, cols, end) {
+                const parts = splitTopLevelCommas(cols);
+                const formattedCols = parts.map((p, i) => i === 0 ? p.trim() : '\t,' + p.trim()).join('\n');
+                return gb + formattedCols + end;
+            });
+
+            // Clean up: remove leading newline, trim lines
+            formatted = formatted.replace(/^\n+/, '');
+            const resultLines = formatted.split('\n');
+            return resultLines.map(l => l.trimEnd()).join('\n');
+        }
+
+        function convertToCQuery(sql, varName) {
+            const lines = sql.split('\n');
+            const result = [];
+
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+                const trimmed = line.trimEnd();
+                if (trimmed === '') continue;
+
+                const prefix = i === 0 ? varName + ' := "' : '\t' + varName + ' += "';
+                // Space after first quote to avoid execution issues
+                const content = ' ' + trimmed;
+                const suffix = i < lines.length - 1 ? ' "' : ' "';
+
+                result.push(prefix + content + suffix);
+            }
+
+            return result.join('\n');
+        }
+
+        function convertToBeginSQL(sql, aliasName) {
+            const lines = sql.split('\n');
+            const result = [];
+
+            result.push('BeginSQL Alias ' + aliasName);
+
+            for (const line of lines) {
+                const trimmed = line.trimEnd();
+                if (trimmed === '') continue;
+                // Indent the SQL inside BeginSQL block
+                if (trimmed.match(/^\t/) || trimmed.match(/^\s{4}/)) {
+                    result.push('\t' + trimmed);
+                } else {
+                    result.push('\t' + trimmed);
+                }
+            }
+
+            result.push('EndSQL');
+
+            return result.join('\n');
+        }
+
+        function convert() {
+            const sqlInput = document.getElementById('sqlInput').value.trim();
+            if (!sqlInput) {
+                showNotification('Cole uma query SQL para converter.', true);
+                return;
+            }
+
+            const format = document.getElementById('formatType').value;
+            const varName = document.getElementById('varName').value.trim() || (format === 'cquery' ? 'cQuery' : 'cAlias');
+            const shouldIndent = document.getElementById('chkIndent').checked;
+
+            let sql = sqlInput;
+
+            if (shouldIndent) {
+                sql = formatSQL(sql);
+            }
+
+            let result;
+            if (format === 'cquery') {
+                result = convertToCQuery(sql, varName);
+            } else {
+                result = convertToBeginSQL(sql, varName);
+            }
+
+            document.getElementById('advplOutput').value = result;
+            showNotification('Conversao realizada com sucesso!');
+        }
+
+        function copyOutput() {
+            const output = document.getElementById('advplOutput');
+            if (!output.value) {
+                showNotification('Nada para copiar.', true);
+                return;
+            }
+
+            navigator.clipboard.writeText(output.value).then(() => {
+                const btn = document.getElementById('btnCopy');
+                btn.textContent = 'Copiado!';
+                btn.classList.add('copied');
+                showNotification('Copiado para a area de transferencia!');
+                setTimeout(() => {
+                    btn.textContent = 'Copiar';
+                    btn.classList.remove('copied');
+                }, 2000);
+            }).catch(() => {
+                output.select();
+                document.execCommand('copy');
+                showNotification('Copiado!');
+            });
+        }
+
+        function clearInput() {
+            document.getElementById('sqlInput').value = '';
+            document.getElementById('advplOutput').value = '';
+        }
+
+        function showNotification(msg, isError) {
+            const notif = document.getElementById('notification');
+            notif.textContent = msg;
+            notif.className = 'notification show' + (isError ? ' error' : '');
+            setTimeout(() => {
+                notif.className = 'notification';
+            }, 2500);
+        }
+
+        function loadExample() {
+            const format = document.getElementById('formatType').value;
+
+            if (format === 'cquery') {
+                document.getElementById('sqlInput').value =
+`SELECT f3_filial, f3_entrada, f3_nfiscal, f3_serie, f3_cliefor, f3_loja, f3_cfo, f3_identft, f3_baseicm, f3_valicm, f3_aliqicm, CASE WHEN f3_baseicm = 0 THEN f3_aliqicm ELSE round((f3_valicm / f3_baseicm) * 100, 0) END aliq, r_e_c_n_o_ recno FROM SF3010 (NOLOCK) WHERE f3_filial = '01009' AND f3_entrada >= '20260201' AND f3_entrada <= '20260309' AND d_e_l_e_t_ = ' ' AND f3_especie = 'CTE' AND substring(f3_cfo, 2, 3) < '500' AND f3_aliqicm > 0 AND f3_valicm > 0 ORDER BY f3_filial, f3_entrada, f3_nfiscal, f3_serie, f3_cliefor, f3_loja, f3_cfo`;
+            } else {
+                document.getElementById('sqlInput').value =
+`SELECT DHQ_FILIAL, DHQ_FORNEC, DHQ_LOJA, DHQ_DOC, DHQ_SERIE, DHQ_COD,
+    (
+        SELECT DHQ2.DHQ_QTORI
+        FROM %table:DHQ% as DHQ2
+        WHERE DHQ2.D_E_L_E_T_ = ''
+        AND DHQ2.DHQ_FILIAL = A.DHQ_FILIAL
+        AND DHQ2.DHQ_COD = A.DHQ_COD
+        AND DHQ2.DHQ_ITEM = A.DHQ_ITEM
+        AND DHQ2.DHQ_DOC = A.DHQ_XNFORI
+        AND DHQ2.DHQ_SERIE = A.DHQ_XSERIE
+        AND DHQ2.DHQ_FORNEC = A.DHQ_XFORN
+        AND DHQ2.DHQ_LOJA = A.DHQ_XLJFOR
+        AND DHQ2.DHQ_ESTOQ = 'N'
+    ) DHQ_QTORI
+    ,DHQ_QTREC
+FROM %table:DHQ% as A
+WHERE D_E_L_E_T_ = ''
+    AND DHQ_XNFORI = %exp:SF1->F1_DOC%
+    AND DHQ_XSERIE = %exp:SF1->F1_SERIE%
+    AND DHQ_XFORN = %exp:SF1->F1_FORNECE%
+    AND DHQ_XLJFOR = %exp:SF1->F1_LOJA%
+    AND DHQ_ESTOQ = 'S'`;
+            }
+
+            document.getElementById('advplOutput').value = '';
+            showNotification('Exemplo carregado!');
+        }
+
+        // Allow Tab key in textareas
+        document.getElementById('sqlInput').addEventListener('keydown', function(e) {
+            if (e.key === 'Tab') {
+                e.preventDefault();
+                const start = this.selectionStart;
+                const end = this.selectionEnd;
+                this.value = this.value.substring(0, start) + '\t' + this.value.substring(end);
+                this.selectionStart = this.selectionEnd = start + 1;
+            }
+        });
+
+        // Ctrl+Enter to convert
+        document.addEventListener('keydown', function(e) {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                convert();
+            }
+        });
+    </script>
+</body>
+</html>
