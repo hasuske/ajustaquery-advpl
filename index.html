@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SQL to ADVPL Converter</title>
+    <title>SQL / ADVPL Converter</title>
     <style>
         * {
             margin: 0;
@@ -322,8 +322,8 @@
     <header>
         <div class="logo">
             <div>
-                <h1>SQL <span>&#8594;</span> ADVPL <span>Converter</span></h1>
-                <div class="subtitle">Converta queries SQL para cQuery e BeginSQL do Protheus</div>
+                <h1>SQL <span>&#8596;</span> ADVPL <span>Converter</span></h1>
+                <div class="subtitle">Converta queries entre SQL e formatos ADVPL do Protheus</div>
             </div>
         </div>
     </header>
@@ -333,11 +333,11 @@
             <!-- Input Panel -->
             <div class="panel">
                 <div class="panel-header">
-                    <h2>SQL Query</h2>
+                    <h2 id="inputPanelTitle">SQL Query</h2>
                     <button class="btn-copy" onclick="clearInput()" title="Limpar">Limpar</button>
                 </div>
                 <div class="panel-body">
-                    <textarea id="sqlInput" placeholder="Cole sua query SQL aqui...&#10;&#10;Exemplo:&#10;SELECT f3_filial, f3_entrada, f3_nfiscal FROM SF3010 (NOLOCK) WHERE f3_filial = '01' AND d_e_l_e_t_ = ' ' ORDER BY f3_filial" spellcheck="false"></textarea>
+                    <textarea id="sqlInput" placeholder="Cole sua query SQL ou ADVPL aqui..." spellcheck="false"></textarea>
                 </div>
             </div>
 
@@ -348,6 +348,14 @@
                 </div>
                 <div class="panel-body">
                     <div class="control-group">
+                        <label>Direcao</label>
+                        <select id="direction" onchange="updateDirection()">
+                            <option value="sql2advpl">SQL &#8594; ADVPL</option>
+                            <option value="advpl2sql">ADVPL &#8594; SQL</option>
+                        </select>
+                    </div>
+
+                    <div class="control-group" id="formatGroup">
                         <label>Formato ADVPL</label>
                         <select id="formatType" onchange="updateVarLabel()">
                             <option value="cquery">cQuery</option>
@@ -355,12 +363,12 @@
                         </select>
                     </div>
 
-                    <div class="control-group">
+                    <div class="control-group" id="varGroup">
                         <label id="varLabel">Nome da Variavel</label>
                         <input type="text" id="varName" value="cQuery" placeholder="cQuery" />
                     </div>
 
-                    <div class="control-group">
+                    <div class="control-group" id="indentGroup">
                         <div class="checkbox-group">
                             <input type="checkbox" id="chkIndent" checked />
                             <label for="chkIndent">Identar query</label>
@@ -369,7 +377,7 @@
 
                     <div class="divider"></div>
 
-                    <div class="arrow-icon">&#8595;</div>
+                    <div class="arrow-icon" id="arrowIcon">&#8595;</div>
 
                     <button class="btn btn-convert" onclick="convert()">
                         Converter
@@ -390,7 +398,7 @@
             <!-- Output Panel -->
             <div class="panel">
                 <div class="panel-header">
-                    <h2>Resultado ADVPL</h2>
+                    <h2 id="outputPanelTitle">Resultado ADVPL</h2>
                     <button class="btn-copy" id="btnCopy" onclick="copyOutput()">Copiar</button>
                 </div>
                 <div class="panel-body">
@@ -409,6 +417,34 @@
     </footer>
 
     <script>
+        // ========== UI State ==========
+
+        function updateDirection() {
+            const dir = document.getElementById('direction').value;
+            const formatGroup = document.getElementById('formatGroup');
+            const varGroup = document.getElementById('varGroup');
+            const indentGroup = document.getElementById('indentGroup');
+            const inputTitle = document.getElementById('inputPanelTitle');
+            const outputTitle = document.getElementById('outputPanelTitle');
+            const info = document.getElementById('formatInfo');
+
+            if (dir === 'sql2advpl') {
+                formatGroup.style.display = '';
+                varGroup.style.display = '';
+                indentGroup.style.display = '';
+                inputTitle.textContent = 'SQL Query';
+                outputTitle.textContent = 'Resultado ADVPL';
+                updateVarLabel();
+            } else {
+                formatGroup.style.display = 'none';
+                varGroup.style.display = 'none';
+                indentGroup.style.display = '';
+                inputTitle.textContent = 'Codigo ADVPL';
+                outputTitle.textContent = 'Resultado SQL';
+                info.innerHTML = '<strong>ADVPL &#8594; SQL:</strong> Cola um bloco <code>cQuery</code> ou <code>BeginSQL</code> e extrai a query SQL pura. Detecta o formato automaticamente.';
+            }
+        }
+
         function updateVarLabel() {
             const format = document.getElementById('formatType').value;
             const varLabel = document.getElementById('varLabel');
@@ -419,7 +455,7 @@
                 varLabel.textContent = 'Nome da Variavel';
                 varInput.value = 'cQuery';
                 varInput.placeholder = 'cQuery';
-                info.innerHTML = '<strong>cQuery:</strong> Concatena a query em uma variavel de texto usando operador <code>+=</code>. Ideal para queries dinamicas com variaveis AdvPL.';
+                info.innerHTML = '<strong>cQuery:</strong> Concatena a query em uma variavel de texto usando operador <code>+=</code>. Usa <code>RetSqlName()</code> para nomes de tabela.';
             } else {
                 varLabel.textContent = 'Nome do Alias';
                 varInput.value = 'cAlias';
@@ -428,42 +464,38 @@
             }
         }
 
+        // ========== SQL Formatting ==========
+
+        function splitTopLevelCommas(str) {
+            const parts = [];
+            let depth = 0;
+            let current = '';
+            for (let i = 0; i < str.length; i++) {
+                const ch = str[i];
+                if (ch === '(') depth++;
+                else if (ch === ')') depth--;
+                if (ch === ',' && depth === 0) {
+                    parts.push(current);
+                    current = '';
+                } else {
+                    current += ch;
+                }
+            }
+            if (current) parts.push(current);
+            return parts;
+        }
+
         function formatSQL(sql) {
-            // Remove extra whitespace and normalize
             sql = sql.replace(/\r\n/g, '\n');
             sql = sql.replace(/\t/g, '    ');
 
-            // If already formatted (has newlines with keywords), return trimmed
             const lines = sql.split('\n').filter(l => l.trim() !== '');
             if (lines.length > 3) {
-                // Already somewhat formatted, just clean up
                 return lines.map(l => l.trimEnd()).join('\n');
             }
 
-            // Collapse all whitespace to single spaces for reformatting
             let flat = sql.replace(/\s+/g, ' ').trim();
 
-            // Split commas only at top-level (not inside parentheses)
-            function splitTopLevelCommas(str) {
-                const parts = [];
-                let depth = 0;
-                let current = '';
-                for (let i = 0; i < str.length; i++) {
-                    const ch = str[i];
-                    if (ch === '(') depth++;
-                    else if (ch === ')') depth--;
-                    if (ch === ',' && depth === 0) {
-                        parts.push(current);
-                        current = '';
-                    } else {
-                        current += ch;
-                    }
-                }
-                if (current) parts.push(current);
-                return parts;
-            }
-
-            // Main SQL keywords that should start on a new line
             const majorKeywords = [
                 'SELECT', 'FROM', 'WHERE', 'ORDER BY', 'GROUP BY',
                 'HAVING', 'INNER JOIN', 'LEFT JOIN', 'RIGHT JOIN',
@@ -474,45 +506,67 @@
 
             let formatted = flat;
 
-            // Add newlines before major keywords (case insensitive)
             for (const kw of majorKeywords) {
                 const escaped = kw.replace(/\s+/g, '\\s+');
                 const regex = new RegExp('\\s+(' + escaped + ')\\s+', 'gi');
                 formatted = formatted.replace(regex, '\n$1 ');
             }
 
-            // Handle AND/OR in WHERE clause - add newline + indent
             formatted = formatted.replace(/\s+(AND)\s+/gi, '\n\tAND ');
             formatted = formatted.replace(/\s+(OR)\s+/gi, '\n\tOR ');
 
-            // Handle commas in SELECT - split only top-level commas
             formatted = formatted.replace(/(SELECT\s+)([\s\S]*?)(\nFROM)/gi, function(match, sel, cols, from) {
                 const parts = splitTopLevelCommas(cols);
                 const formattedCols = parts.map((p, i) => i === 0 ? p.trim() : '\t,' + p.trim()).join('\n');
                 return sel + formattedCols + from;
             });
 
-            // Handle commas in ORDER BY
             formatted = formatted.replace(/(ORDER BY\s+)([\s\S]*?)$/gi, function(match, ob, cols) {
                 const parts = splitTopLevelCommas(cols);
                 const formattedCols = parts.map((p, i) => i === 0 ? p.trim() : '\t,' + p.trim()).join('\n');
                 return ob + formattedCols;
             });
 
-            // Handle commas in GROUP BY
             formatted = formatted.replace(/(GROUP BY\s+)([\s\S]*?)(\n|$)/gi, function(match, gb, cols, end) {
                 const parts = splitTopLevelCommas(cols);
                 const formattedCols = parts.map((p, i) => i === 0 ? p.trim() : '\t,' + p.trim()).join('\n');
                 return gb + formattedCols + end;
             });
 
-            // Clean up: remove leading newline, trim lines
             formatted = formatted.replace(/^\n+/, '');
             const resultLines = formatted.split('\n');
             return resultLines.map(l => l.trimEnd()).join('\n');
         }
 
+        // ========== Table Name Handling ==========
+
+        // Replace table names like SF3010 with "+RetSqlName("SF3")+" for cQuery
+        // Protheus tables: 2-6 alpha/alphanumeric chars followed by 3 digits (SF3010, DHQ010, SA1010, etc.)
+        function applyRetSqlName(sql) {
+            return sql.replace(
+                /(\bFROM\s+|\bJOIN\s+)([A-Z][A-Z0-9]{1,5})(\d{3})\b/gi,
+                function(match, keyword, tableBase, suffix) {
+                    return keyword + '"+RetSqlName("' + tableBase.toUpperCase() + '")+"';
+                }
+            );
+        }
+
+        // Replace table names like SF3010 with %table:SF3% for BeginSQL
+        function applyTableMacro(sql) {
+            return sql.replace(
+                /(\bFROM\s+|\bJOIN\s+)([A-Z][A-Z0-9]{1,5})(\d{3})\b/gi,
+                function(match, keyword, tableBase, suffix) {
+                    return keyword + '%table:' + tableBase.toUpperCase() + '%';
+                }
+            );
+        }
+
+        // ========== SQL -> ADVPL Conversion ==========
+
         function convertToCQuery(sql, varName) {
+            // Apply RetSqlName to table references
+            sql = applyRetSqlName(sql);
+
             const lines = sql.split('\n');
             const result = [];
 
@@ -522,9 +576,8 @@
                 if (trimmed === '') continue;
 
                 const prefix = i === 0 ? varName + ' := "' : '\t' + varName + ' += "';
-                // Space after first quote to avoid execution issues
                 const content = ' ' + trimmed;
-                const suffix = i < lines.length - 1 ? ' "' : ' "';
+                const suffix = ' "';
 
                 result.push(prefix + content + suffix);
             }
@@ -533,6 +586,9 @@
         }
 
         function convertToBeginSQL(sql, aliasName) {
+            // Apply %table:XXX% macro to table references
+            sql = applyTableMacro(sql);
+
             const lines = sql.split('\n');
             const result = [];
 
@@ -541,12 +597,7 @@
             for (const line of lines) {
                 const trimmed = line.trimEnd();
                 if (trimmed === '') continue;
-                // Indent the SQL inside BeginSQL block
-                if (trimmed.match(/^\t/) || trimmed.match(/^\s{4}/)) {
-                    result.push('\t' + trimmed);
-                } else {
-                    result.push('\t' + trimmed);
-                }
+                result.push('\t' + trimmed);
             }
 
             result.push('EndSQL');
@@ -554,18 +605,149 @@
             return result.join('\n');
         }
 
+        // ========== ADVPL -> SQL Conversion (Reverse) ==========
+
+        function detectAdvplFormat(input) {
+            const trimmed = input.trim();
+            if (/^\s*BeginSQL\b/im.test(trimmed)) {
+                return 'beginsql';
+            }
+            if (/\b\w+\s*(:=|\+=)\s*["']/m.test(trimmed)) {
+                return 'cquery';
+            }
+            return null;
+        }
+
+        function reverseCQuery(input) {
+            const lines = input.split('\n');
+            const sqlParts = [];
+
+            for (const line of lines) {
+                const trimmed = line.trim();
+                if (trimmed === '') continue;
+
+                // Match: varName := "..." or varName += "..."
+                const match = trimmed.match(/^\w+\s*(?::=|\+=)\s*["']([\s\S]*?)["']\s*$/);
+                if (match) {
+                    let part = match[1];
+                    // Trim leading/trailing spaces inside quotes
+                    part = part.replace(/^\s+/, '').replace(/\s+$/, '');
+                    sqlParts.push(part);
+                } else {
+                    // Try to handle lines with concatenation like: cQuery += "..." + variable + "..."
+                    // Extract all string literals and replace concatenated expressions
+                    let combined = trimmed.replace(/^\w+\s*(?::=|\+=)\s*/, '');
+                    // Remove trailing comments (// ...)
+                    combined = combined.replace(/\/\/.*$/, '').trim();
+                    // Extract content: replace "+var+" patterns with the var as placeholder
+                    // e.g., "+RetSqlName("SF3")+" becomes the table name
+                    combined = combined.replace(/"\s*\+\s*RetSqlName\s*\(\s*["'](\w+)["']\s*\)\s*\+\s*"/gi, function(m, tbl) {
+                        return tbl + '010';
+                    });
+                    // Replace "+retSqlName("xxx")+" with xxx010
+                    combined = combined.replace(/"\s*\+\s*retsqlname\s*\(\s*["'](\w+)["']\s*\)\s*\+\s*"/gi, function(m, tbl) {
+                        return tbl + '010';
+                    });
+                    // Generic: replace "+varName+" with empty (unknown variable)
+                    combined = combined.replace(/"\s*\+\s*[\w.()]+\s*\+\s*"/g, "''");
+                    // Remove surrounding quotes
+                    combined = combined.replace(/^["']/, '').replace(/["']$/, '');
+                    combined = combined.replace(/^\s+/, '').replace(/\s+$/, '');
+                    if (combined) sqlParts.push(combined);
+                }
+            }
+
+            return sqlParts.join('\n');
+        }
+
+        function reverseBeginSQL(input) {
+            const lines = input.split('\n');
+            const sqlLines = [];
+            let inside = false;
+
+            for (const line of lines) {
+                const trimmed = line.trim();
+
+                if (/^BeginSQL\b/i.test(trimmed)) {
+                    inside = true;
+                    continue;
+                }
+                if (/^EndSQL\b/i.test(trimmed)) {
+                    inside = false;
+                    continue;
+                }
+
+                if (inside) {
+                    let sqlLine = line;
+                    // Remove one level of leading tab/4-spaces
+                    sqlLine = sqlLine.replace(/^\t/, '').replace(/^    /, '');
+
+                    // Replace %table:XXX% with XXX010
+                    sqlLine = sqlLine.replace(/%table:(\w+)%/gi, function(m, tbl) {
+                        return tbl.toUpperCase() + '010';
+                    });
+
+                    // Replace %exp:XXX% with placeholder ''
+                    sqlLine = sqlLine.replace(/%exp:([^%]+)%/gi, "''");
+
+                    sqlLines.push(sqlLine);
+                }
+            }
+
+            return sqlLines.join('\n');
+        }
+
+        function reverseAdvplToSQL(input) {
+            const format = detectAdvplFormat(input);
+
+            if (!format) {
+                return null;
+            }
+
+            if (format === 'cquery') {
+                return reverseCQuery(input);
+            } else {
+                return reverseBeginSQL(input);
+            }
+        }
+
+        // ========== Main Convert ==========
+
         function convert() {
-            const sqlInput = document.getElementById('sqlInput').value.trim();
-            if (!sqlInput) {
-                showNotification('Cole uma query SQL para converter.', true);
+            const input = document.getElementById('sqlInput').value.trim();
+            if (!input) {
+                showNotification('Cole uma query para converter.', true);
                 return;
             }
 
+            const direction = document.getElementById('direction').value;
+
+            if (direction === 'advpl2sql') {
+                // Reverse: ADVPL -> SQL
+                const sql = reverseAdvplToSQL(input);
+                if (!sql) {
+                    showNotification('Formato ADVPL nao reconhecido. Cole um bloco cQuery ou BeginSQL.', true);
+                    return;
+                }
+
+                let result = sql;
+                const shouldIndent = document.getElementById('chkIndent').checked;
+                if (shouldIndent) {
+                    result = formatSQL(result);
+                }
+
+                document.getElementById('advplOutput').value = result;
+                const detected = detectAdvplFormat(input);
+                showNotification('Convertido de ' + (detected === 'cquery' ? 'cQuery' : 'BeginSQL') + ' para SQL!');
+                return;
+            }
+
+            // Forward: SQL -> ADVPL
             const format = document.getElementById('formatType').value;
             const varName = document.getElementById('varName').value.trim() || (format === 'cquery' ? 'cQuery' : 'cAlias');
             const shouldIndent = document.getElementById('chkIndent').checked;
 
-            let sql = sqlInput;
+            let sql = input;
 
             if (shouldIndent) {
                 sql = formatSQL(sql);
@@ -581,6 +763,8 @@
             document.getElementById('advplOutput').value = result;
             showNotification('Conversao realizada com sucesso!');
         }
+
+        // ========== Utility ==========
 
         function copyOutput() {
             const output = document.getElementById('advplOutput');
@@ -620,6 +804,21 @@
         }
 
         function loadExample() {
+            const direction = document.getElementById('direction').value;
+
+            if (direction === 'advpl2sql') {
+                // Load ADVPL example for reverse conversion
+                document.getElementById('sqlInput').value =
+`cQuery := " SELECT f3_filial,f3_entrada,f3_nfiscal,f3_serie,f3_cliefor,f3_loja,f3_cfo,f3_identft, "
+\tcQuery += " f3_baseicm,f3_valicm,f3_aliqicm,case when f3_baseicm = 0 then f3_aliqicm else round((f3_valicm/f3_baseicm)*100,0) end aliq,r_e_c_n_o_ recno "
+\tcQuery += " from "+RetSqlName("SF3")+" (nolock) where f3_filial = '"+cFilAnt+"' and f3_entrada >= '"+dtos(dPer1)+"' and f3_entrada <= '"+dtos(dPer2)+"' and d_e_l_e_t_ = ' ' "
+\tcQuery += " and f3_especie = 'CTE' and substring(f3_cfo,2,3) < '500' and f3_aliqicm > 0 and f3_valicm > 0 "
+\tcQuery += " order by f3_filial,f3_entrada,f3_nfiscal,f3_serie,f3_cliefor,f3_loja,f3_cfo "`;
+                document.getElementById('advplOutput').value = '';
+                showNotification('Exemplo ADVPL (cQuery) carregado!');
+                return;
+            }
+
             const format = document.getElementById('formatType').value;
 
             if (format === 'cquery') {
@@ -655,7 +854,8 @@ WHERE D_E_L_E_T_ = ''
             showNotification('Exemplo carregado!');
         }
 
-        // Allow Tab key in textareas
+        // ========== Event Listeners ==========
+
         document.getElementById('sqlInput').addEventListener('keydown', function(e) {
             if (e.key === 'Tab') {
                 e.preventDefault();
@@ -666,7 +866,6 @@ WHERE D_E_L_E_T_ = ''
             }
         });
 
-        // Ctrl+Enter to convert
         document.addEventListener('keydown', function(e) {
             if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                 convert();
