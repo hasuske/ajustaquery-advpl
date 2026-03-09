@@ -544,9 +544,9 @@
         // Protheus tables: 2-6 alpha/alphanumeric chars followed by 3 digits (SF3010, DHQ010, SA1010, etc.)
         function applyRetSqlName(sql) {
             return sql.replace(
-                /(\bFROM\s+|\bJOIN\s+)([A-Z][A-Z0-9]{1,5})(\d{3})\b/gi,
+                /(\bFROM\s+|\bJOIN\s+)([A-Z][A-Z0-9]{1,5})(\d{3})\s*/gi,
                 function(match, keyword, tableBase, suffix) {
-                    return keyword + '"+RetSqlName("' + tableBase.toUpperCase() + '")+"';
+                    return keyword + '"+RetSqlName("' + tableBase.toUpperCase() + '")+" ';
                 }
             );
         }
@@ -554,9 +554,9 @@
         // Replace table names like SF3010 with %table:SF3% for BeginSQL
         function applyTableMacro(sql) {
             return sql.replace(
-                /(\bFROM\s+|\bJOIN\s+)([A-Z][A-Z0-9]{1,5})(\d{3})\b/gi,
+                /(\bFROM\s+|\bJOIN\s+)([A-Z][A-Z0-9]{1,5})(\d{3})\s*/gi,
                 function(match, keyword, tableBase, suffix) {
-                    return keyword + '%table:' + tableBase.toUpperCase() + '%';
+                    return keyword + '%table:' + tableBase.toUpperCase() + '% ';
                 }
             );
         }
@@ -626,35 +626,25 @@
                 const trimmed = line.trim();
                 if (trimmed === '') continue;
 
-                // Match: varName := "..." or varName += "..."
-                const match = trimmed.match(/^\w+\s*(?::=|\+=)\s*["']([\s\S]*?)["']\s*$/);
-                if (match) {
-                    let part = match[1];
-                    // Trim leading/trailing spaces inside quotes
-                    part = part.replace(/^\s+/, '').replace(/\s+$/, '');
-                    sqlParts.push(part);
-                } else {
-                    // Try to handle lines with concatenation like: cQuery += "..." + variable + "..."
-                    // Extract all string literals and replace concatenated expressions
-                    let combined = trimmed.replace(/^\w+\s*(?::=|\+=)\s*/, '');
-                    // Remove trailing comments (// ...)
-                    combined = combined.replace(/\/\/.*$/, '').trim();
-                    // Extract content: replace "+var+" patterns with the var as placeholder
-                    // e.g., "+RetSqlName("SF3")+" becomes the table name
-                    combined = combined.replace(/"\s*\+\s*RetSqlName\s*\(\s*["'](\w+)["']\s*\)\s*\+\s*"/gi, function(m, tbl) {
-                        return tbl + '010';
-                    });
-                    // Replace "+retSqlName("xxx")+" with xxx010
-                    combined = combined.replace(/"\s*\+\s*retsqlname\s*\(\s*["'](\w+)["']\s*\)\s*\+\s*"/gi, function(m, tbl) {
-                        return tbl + '010';
-                    });
-                    // Generic: replace "+varName+" with empty (unknown variable)
-                    combined = combined.replace(/"\s*\+\s*[\w.()]+\s*\+\s*"/g, "''");
-                    // Remove surrounding quotes
-                    combined = combined.replace(/^["']/, '').replace(/["']$/, '');
-                    combined = combined.replace(/^\s+/, '').replace(/\s+$/, '');
-                    if (combined) sqlParts.push(combined);
-                }
+                // Strip variable assignment prefix (cQuery := or cQuery +=)
+                let combined = trimmed.replace(/^\w+\s*(?::=|\+=)\s*/, '');
+                if (combined === trimmed) continue; // not a cQuery line
+
+                // Remove trailing comments (// ...)
+                combined = combined.replace(/\/\/.*$/, '').trim();
+
+                // Replace "+RetSqlName("SF3")+" with SF3010
+                combined = combined.replace(/"\s*\+\s*RetSqlName\s*\(\s*["'](\w+)["']\s*\)\s*\+\s*"/gi, function(m, tbl) {
+                    return tbl.toUpperCase() + '010';
+                });
+
+                // Replace "+anyVariable+" with '' (unknown runtime value)
+                combined = combined.replace(/"\s*\+\s*[\w.()]+\s*\+\s*"/g, "''");
+
+                // Remove surrounding quotes
+                combined = combined.replace(/^["']/, '').replace(/["']$/, '');
+                combined = combined.trim();
+                if (combined) sqlParts.push(combined);
             }
 
             return sqlParts.join('\n');
